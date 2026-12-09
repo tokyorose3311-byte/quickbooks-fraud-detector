@@ -17,8 +17,10 @@ import os
 import joblib
 import pandas as pd
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+import oauth_qbo
 from quickbooks_client import fetch_and_extract_features, send_fraud_alert
 
 logging.basicConfig(level=logging.INFO)
@@ -78,6 +80,31 @@ def health_check():
     return {"status": "online", "service": "B2B Fraud Detection API"}
 
 
+@app.get("/connect")
+def connect_quickbooks():
+    """Start the OAuth flow: sends the browser to QuickBooks' consent page."""
+    return RedirectResponse(oauth_qbo.build_authorize_url())
+
+
+@app.get("/callback")
+async def quickbooks_callback(code: str, realmId: str, state: str):
+    """QuickBooks redirects here after the user approves access. Exchanges
+    the authorization code for tokens and stores them for this realm."""
+    try:
+        await oauth_qbo.exchange_code_for_tokens(code=code, realm_id=realmId, state=state)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("OAuth token exchange failed for realm %s", realmId)
+        raise HTTPException(status_code=502, detail="Token exchange with QuickBooks failed")
+
+    return {
+        "status": "connected",
+        "realm_id": realmId,
+        "message": "QuickBooks company connected. Tokens stored locally; this app will auto-refresh them.",
+    }
+
+
 @app.post("/score-invoice")
 def score_invoice(invoice: Invoice):
     risk_prob = _score(invoice.model_dump())
@@ -111,18 +138,25 @@ async def quickbooks_webhook(
             operation = entity.get("operation")    # "Create", "Update", or "Delete"
 
             if entity_name == "Bill" and operation in ("Create", "Update"):
-                # NOTE: this prototype reads one shared token/recipient from
-                # environment variables. A multi-tenant deployment needs to
-                # look up each customer's stored OAuth access_token (and
-                # refresh it as needed) and alert recipient by realm_id,
-                # typically from a database, rather than from os.getenv().
-                customer_qbo_token = os.getenv("QBO_ACCESS_TOKEN")
+                # NOTE: this prototype looks up one stored token per realm_id
+                # via oauth_qbo's local JSON file, refreshing it automatically
+                # when it's expired. A multi-tenant production deployment
+                # should replace that file-based store with a real database.
                 owner_email = os.getenv("ALERT_RECIPIENT_EMAIL")
 
-                if not customer_qbo_token or not owner_email:
+                if not owner_email:
                     logger.error(
-                        "QBO_ACCESS_TOKEN / ALERT_RECIPIENT_EMAIL not configured; "
-                        "skipping Bill %s for realm %s", entity_id, realm_id,
+                        "ALERT_RECIPIENT_EMAIL not configured; skipping Bill %s for realm %s",
+                        entity_id, realm_id,
+                    )
+                    continue
+
+                try:
+                    customer_qbo_token = await oauth_qbo.get_valid_access_token(realm_id)
+                except RuntimeError:
+                    logger.error(
+                        "No QuickBooks tokens for realm %s; visit /connect to authorize "
+                        "this company first. Skipping Bill %s.", realm_id, entity_id,
                     )
                     continue
 
