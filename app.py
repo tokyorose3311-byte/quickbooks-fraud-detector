@@ -21,6 +21,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 import oauth_qbo
+import token_store
 from quickbooks_client import fetch_and_extract_features, send_fraud_alert
 
 logging.basicConfig(level=logging.INFO)
@@ -98,10 +99,11 @@ async def quickbooks_callback(code: str, realmId: str, state: str):
         logger.exception("OAuth token exchange failed for realm %s", realmId)
         raise HTTPException(status_code=502, detail="Token exchange with QuickBooks failed")
 
+    backend = "Postgres (encrypted)" if token_store.DATABASE_URL else "local JSON file"
     return {
         "status": "connected",
         "realm_id": realmId,
-        "message": "QuickBooks company connected. Tokens stored locally; this app will auto-refresh them.",
+        "message": f"QuickBooks company connected. Tokens stored in: {backend}. This app will auto-refresh them.",
     }
 
 
