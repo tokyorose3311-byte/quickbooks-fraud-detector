@@ -96,7 +96,7 @@ async def quickbooks_callback(code: str, realmId: str, state: str):
     """QuickBooks redirects here after the user approves access. Exchanges
     the authorization code for tokens and stores them for this realm."""
     try:
-        await oauth_qbo.exchange_code_for_tokens(code=code, realm_id=realmId, state=state)
+        tokens = await oauth_qbo.exchange_code_for_tokens(code=code, realm_id=realmId, state=state)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception:
@@ -104,10 +104,16 @@ async def quickbooks_callback(code: str, realmId: str, state: str):
         raise HTTPException(status_code=502, detail="Token exchange with QuickBooks failed")
 
     backend = "Postgres (encrypted)" if token_store.DATABASE_URL else "local JSON file"
+    saved_alert_email = tokens.get("alert_email")
     return {
         "status": "connected",
         "realm_id": realmId,
         "message": f"QuickBooks company connected. Tokens stored in: {backend}. This app will auto-refresh them.",
+        "alert_email_saved": saved_alert_email,
+        "alert_email_warning": None if saved_alert_email else (
+            "No alert_email was provided on /connect — this company will fall back to "
+            "ALERT_RECIPIENT_EMAIL (if set) for fraud alerts."
+        ),
     }
 
 
