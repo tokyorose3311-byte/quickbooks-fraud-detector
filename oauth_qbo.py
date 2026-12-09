@@ -30,10 +30,12 @@ QBO_CLIENT_SECRET = os.getenv("QBO_CLIENT_SECRET", "")
 QBO_REDIRECT_URI = os.getenv("QBO_REDIRECT_URI", "http://localhost:8000/callback")
 QBO_SCOPE = os.getenv("QBO_SCOPE", "com.intuit.quickbooks.accounting")
 
-# In-memory CSRF state for a single-process deployment. If you ever run more
-# than one app instance behind a load balancer, move this to a shared store
-# (e.g. Redis) keyed by state, with a short TTL, instead of a local set.
-_pending_states: set[str] = set()
+# In-memory CSRF state for a single-process deployment, mapping the random
+# state token to the alert email the customer gave us before being sent to
+# QuickBooks. If you ever run more than one app instance behind a load
+# balancer, move this to a shared store (e.g. Redis) keyed by state, with a
+# short TTL, instead of a local dict.
+_pending_states: dict[str, str | None] = {}
 
 
 def _require_client_credentials() -> None:
@@ -45,11 +47,16 @@ def _require_client_credentials() -> None:
         )
 
 
-def build_authorize_url() -> str:
-    """Builds the URL to send the user's browser to for QuickBooks consent."""
+def build_authorize_url(alert_email: str | None = None) -> str:
+    """Builds the URL to send the user's browser to for QuickBooks consent.
+
+    alert_email is the address this customer wants fraud alerts sent to;
+    it's carried through the OAuth state and saved alongside their tokens
+    once they approve the connection.
+    """
     _require_client_credentials()
     state = secrets.token_urlsafe(24)
-    _pending_states.add(state)
+    _pending_states[state] = alert_email
 
     params = {
         "client_id": QBO_CLIENT_ID,
@@ -68,7 +75,7 @@ async def exchange_code_for_tokens(code: str, realm_id: str, state: str) -> dict
 
     if state not in _pending_states:
         raise ValueError("Unrecognized or already-used OAuth state parameter.")
-    _pending_states.discard(state)
+    alert_email = _pending_states.pop(state)
 
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post(
@@ -90,6 +97,7 @@ async def exchange_code_for_tokens(code: str, realm_id: str, state: str) -> dict
         # expires_in is seconds from now; store an absolute expiry instead
         # so later reads don't need to know when the response arrived.
         "expires_at": time.time() + payload.get("expires_in", 3600),
+        "alert_email": alert_email,
     }
 
     await token_store.save_tokens(realm_id, tokens)

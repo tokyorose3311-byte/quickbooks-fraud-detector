@@ -34,8 +34,10 @@ CREATE TABLE IF NOT EXISTS qbo_tokens (
     access_token_enc BYTEA NOT NULL,
     refresh_token_enc BYTEA NOT NULL,
     expires_at DOUBLE PRECISION NOT NULL,
+    alert_email TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE qbo_tokens ADD COLUMN IF NOT EXISTS alert_email TEXT;
 """
 
 
@@ -83,7 +85,7 @@ async def _pg_get_tokens(realm_id: str) -> Optional[dict]:
     conn = await _pg_pool()
     try:
         row = await conn.fetchrow(
-            "SELECT access_token_enc, refresh_token_enc, expires_at "
+            "SELECT access_token_enc, refresh_token_enc, expires_at, alert_email "
             "FROM qbo_tokens WHERE realm_id = $1",
             realm_id,
         )
@@ -97,6 +99,7 @@ async def _pg_get_tokens(realm_id: str) -> Optional[dict]:
         "access_token": fernet.decrypt(bytes(row["access_token_enc"])).decode(),
         "refresh_token": fernet.decrypt(bytes(row["refresh_token_enc"])).decode(),
         "expires_at": row["expires_at"],
+        "alert_email": row["alert_email"],
     }
 
 
@@ -104,21 +107,41 @@ async def _pg_save_tokens(realm_id: str, tokens: dict) -> None:
     fernet = _get_fernet()
     access_enc = fernet.encrypt(tokens["access_token"].encode())
     refresh_enc = fernet.encrypt(tokens["refresh_token"].encode())
+    alert_email = tokens.get("alert_email")
 
     conn = await _pg_pool()
     try:
-        await conn.execute(
-            """
-            INSERT INTO qbo_tokens (realm_id, access_token_enc, refresh_token_enc, expires_at, updated_at)
-            VALUES ($1, $2, $3, $4, now())
-            ON CONFLICT (realm_id) DO UPDATE
-                SET access_token_enc = EXCLUDED.access_token_enc,
-                    refresh_token_enc = EXCLUDED.refresh_token_enc,
-                    expires_at = EXCLUDED.expires_at,
-                    updated_at = now()
-            """,
-            realm_id, access_enc, refresh_enc, tokens["expires_at"],
-        )
+        if alert_email is not None:
+            # A fresh /connect always supplies alert_email (even if it's
+            # None from the form), so update it along with the tokens.
+            await conn.execute(
+                """
+                INSERT INTO qbo_tokens (realm_id, access_token_enc, refresh_token_enc, expires_at, alert_email, updated_at)
+                VALUES ($1, $2, $3, $4, $5, now())
+                ON CONFLICT (realm_id) DO UPDATE
+                    SET access_token_enc = EXCLUDED.access_token_enc,
+                        refresh_token_enc = EXCLUDED.refresh_token_enc,
+                        expires_at = EXCLUDED.expires_at,
+                        alert_email = EXCLUDED.alert_email,
+                        updated_at = now()
+                """,
+                realm_id, access_enc, refresh_enc, tokens["expires_at"], alert_email,
+            )
+        else:
+            # A token refresh (no alert_email in the payload) must never
+            # overwrite the previously-saved alert_email with NULL.
+            await conn.execute(
+                """
+                INSERT INTO qbo_tokens (realm_id, access_token_enc, refresh_token_enc, expires_at, updated_at)
+                VALUES ($1, $2, $3, $4, now())
+                ON CONFLICT (realm_id) DO UPDATE
+                    SET access_token_enc = EXCLUDED.access_token_enc,
+                        refresh_token_enc = EXCLUDED.refresh_token_enc,
+                        expires_at = EXCLUDED.expires_at,
+                        updated_at = now()
+                """,
+                realm_id, access_enc, refresh_enc, tokens["expires_at"],
+            )
     finally:
         await conn.close()
 
@@ -154,6 +177,10 @@ async def _json_get_tokens(realm_id: str) -> Optional[dict]:
 
 async def _json_save_tokens(realm_id: str, tokens: dict) -> None:
     store = _json_load_store()
+    if tokens.get("alert_email") is None and realm_id in store:
+        # Don't let a refresh (no alert_email supplied) wipe out the one
+        # saved during /connect.
+        tokens = {**tokens, "alert_email": store[realm_id].get("alert_email")}
     store[realm_id] = tokens
     _json_save_store(store)
 

@@ -69,12 +69,20 @@ every webhook request is rejected — there is no insecure default.
 
 ## Connecting a QuickBooks company
 
-Visit `GET /connect` in a browser — it redirects to QuickBooks' consent
-screen. Once approved, QuickBooks redirects back to `GET /callback`
-(must match a redirect URI registered for your app in the Developer
-Portal), which exchanges the code for tokens and stores them.
-`oauth_qbo.py` auto-refreshes the access token when it's close to
-expiring, using `token_store.py` underneath.
+Visit `GET /connect?alert_email=you@example.com` in a browser — it
+redirects to QuickBooks' consent screen. The `alert_email` is where
+fraud alerts for *this* company will be sent; it's carried through the
+OAuth flow and saved alongside that company's tokens, so each connected
+customer gets their own alerts rather than everyone sharing one inbox.
+`alert_email` is optional — a connection made without it falls back to
+`ALERT_RECIPIENT_EMAIL` (see "Known limitations" below).
+
+Once approved, QuickBooks redirects back to `GET /callback` (must
+match a redirect URI registered for your app in the Developer Portal),
+which exchanges the code for tokens and stores them, with the
+alert_email. `oauth_qbo.py` auto-refreshes the access token when it's
+close to expiring, using `token_store.py` underneath — a refresh never
+overwrites the saved alert_email.
 
 ## Token storage
 
@@ -137,11 +145,12 @@ the original prototype:
   a model that has learned fraud patterns from real invoices. Retrain
   it on your own historical (ideally confirmed-fraud-labeled) billing
   data before relying on its scores.
-- **Alert recipient is still a single environment variable.** Token
-  storage is now per-customer (see "Token storage" below), but
-  `ALERT_RECIPIENT_EMAIL` is still one shared address. A real
-  multi-customer deployment should look this up by `realm_id` too
-  (e.g. a `customers` table alongside `qbo_tokens`).
+- **Alert recipient is now per-customer**, saved as `alert_email` on
+  `qbo_tokens` when a company connects via `/connect?alert_email=...`.
+  `ALERT_RECIPIENT_EMAIL` still exists only as a fallback for a company
+  that connected before an email was collected, or didn't supply one.
+  Consider requiring `alert_email` (reject `/connect` without it) once
+  you're past your own sandbox testing.
 - **`email_domain_mismatch` is currently hard-coded to 0.** Wire up
   real email-header/domain comparison if you want that signal to mean
   anything.

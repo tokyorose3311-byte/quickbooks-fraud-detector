@@ -82,9 +82,13 @@ def health_check():
 
 
 @app.get("/connect")
-def connect_quickbooks():
-    """Start the OAuth flow: sends the browser to QuickBooks' consent page."""
-    return RedirectResponse(oauth_qbo.build_authorize_url())
+def connect_quickbooks(alert_email: str | None = None):
+    """Start the OAuth flow: sends the browser to QuickBooks' consent page.
+
+    Pass ?alert_email=you@example.com so fraud alerts for this company go
+    to the right inbox once it's connected.
+    """
+    return RedirectResponse(oauth_qbo.build_authorize_url(alert_email=alert_email))
 
 
 @app.get("/callback")
@@ -140,25 +144,27 @@ async def quickbooks_webhook(
             operation = entity.get("operation")    # "Create", "Update", or "Delete"
 
             if entity_name == "Bill" and operation in ("Create", "Update"):
-                # NOTE: this prototype looks up one stored token per realm_id
-                # via oauth_qbo's local JSON file, refreshing it automatically
-                # when it's expired. A multi-tenant production deployment
-                # should replace that file-based store with a real database.
-                owner_email = os.getenv("ALERT_RECIPIENT_EMAIL")
-
-                if not owner_email:
-                    logger.error(
-                        "ALERT_RECIPIENT_EMAIL not configured; skipping Bill %s for realm %s",
-                        entity_id, realm_id,
-                    )
-                    continue
-
                 try:
+                    token_record = await token_store.get_tokens(realm_id)
                     customer_qbo_token = await oauth_qbo.get_valid_access_token(realm_id)
                 except RuntimeError:
                     logger.error(
                         "No QuickBooks tokens for realm %s; visit /connect to authorize "
                         "this company first. Skipping Bill %s.", realm_id, entity_id,
+                    )
+                    continue
+
+                # Each connected company has its own alert_email, saved when
+                # they connected via /connect?alert_email=.... Fall back to
+                # ALERT_RECIPIENT_EMAIL only as an admin safety net for a
+                # company that connected before that was collected.
+                owner_email = (token_record or {}).get("alert_email") or os.getenv("ALERT_RECIPIENT_EMAIL")
+
+                if not owner_email:
+                    logger.error(
+                        "No alert email for realm %s (none saved for this company, and "
+                        "ALERT_RECIPIENT_EMAIL not set); skipping Bill %s.",
+                        realm_id, entity_id,
                     )
                     continue
 
