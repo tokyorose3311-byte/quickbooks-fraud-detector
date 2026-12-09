@@ -67,6 +67,38 @@ See `.env.example`. At minimum, the `/webhooks/quickbooks` endpoint
 needs `INTUIT_WEBHOOK_TOKEN` (from the Intuit Developer Portal) set, or
 every webhook request is rejected — there is no insecure default.
 
+## Connecting a QuickBooks company
+
+Visit `GET /connect` in a browser — it redirects to QuickBooks' consent
+screen. Once approved, QuickBooks redirects back to `GET /callback`
+(must match a redirect URI registered for your app in the Developer
+Portal), which exchanges the code for tokens and stores them.
+`oauth_qbo.py` auto-refreshes the access token when it's close to
+expiring, using `token_store.py` underneath.
+
+## Token storage
+
+`token_store.py` picks a backend automatically:
+
+- **No `DATABASE_URL` set** — tokens go in a local `qbo_tokens.json`
+  file, unencrypted. Fine for solo development against the sandbox;
+  not appropriate for real customer tokens.
+- **`DATABASE_URL` set** — tokens go in Postgres, one row per `realm_id`,
+  with `access_token`/`refresh_token` encrypted at rest (Fernet
+  symmetric encryption) using `TOKEN_ENCRYPTION_KEY`. The table is
+  created automatically on first use (see `SCHEMA_SQL` in
+  `token_store.py` if you'd rather run the migration yourself).
+
+Generate your own encryption key — never reuse an example value:
+
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Put the result in `.env` as `TOKEN_ENCRYPTION_KEY`, and keep it out of
+version control and out of the database itself — if the key and the
+encrypted tokens are ever stored together, encryption buys you nothing.
+
 ## What was fixed from the original draft
 
 This repo cleans up a few things that would have broken or weakened
@@ -105,11 +137,11 @@ the original prototype:
   a model that has learned fraud patterns from real invoices. Retrain
   it on your own historical (ideally confirmed-fraud-labeled) billing
   data before relying on its scores.
-- **Single-tenant token storage.** The webhook handler reads one
-  QuickBooks access token and one alert recipient from environment
-  variables. A real multi-customer deployment needs to look up each
-  customer's OAuth tokens (and refresh them) and alert recipient by
-  `realm_id`, typically from a database.
+- **Alert recipient is still a single environment variable.** Token
+  storage is now per-customer (see "Token storage" below), but
+  `ALERT_RECIPIENT_EMAIL` is still one shared address. A real
+  multi-customer deployment should look this up by `realm_id` too
+  (e.g. a `customers` table alongside `qbo_tokens`).
 - **`email_domain_mismatch` is currently hard-coded to 0.** Wire up
   real email-header/domain comparison if you want that signal to mean
   anything.
