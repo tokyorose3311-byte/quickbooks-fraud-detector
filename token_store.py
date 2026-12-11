@@ -38,6 +38,21 @@ CREATE TABLE IF NOT EXISTS qbo_tokens (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE qbo_tokens ADD COLUMN IF NOT EXISTS alert_email TEXT;
+
+CREATE TABLE IF NOT EXISTS fraud_alerts (
+    id SERIAL PRIMARY KEY,
+    realm_id TEXT NOT NULL,
+    bill_id TEXT NOT NULL,
+    vendor_name TEXT,
+    amount DOUBLE PRECISION,
+    risk_percent DOUBLE PRECISION NOT NULL,
+    alert_email TEXT,
+    email_sent BOOLEAN NOT NULL,
+    email_error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS fraud_alerts_realm_id_idx ON fraud_alerts (realm_id);
+CREATE INDEX IF NOT EXISTS fraud_alerts_created_at_idx ON fraud_alerts (created_at);
 """
 
 
@@ -154,6 +169,47 @@ async def _pg_delete_tokens(realm_id: str) -> None:
         await conn.close()
 
 
+async def _pg_log_fraud_alert(
+    realm_id: str,
+    bill_id: str,
+    vendor_name: Optional[str],
+    amount: Optional[float],
+    risk_percent: float,
+    alert_email: Optional[str],
+    email_sent: bool,
+    email_error: Optional[str],
+) -> None:
+    conn = await _pg_pool()
+    try:
+        await conn.execute(
+            """
+            INSERT INTO fraud_alerts
+                (realm_id, bill_id, vendor_name, amount, risk_percent, alert_email, email_sent, email_error)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            """,
+            realm_id, bill_id, vendor_name, amount, risk_percent, alert_email, email_sent, email_error,
+        )
+    finally:
+        await conn.close()
+
+
+async def _pg_get_fraud_alerts(realm_id: Optional[str], limit: int) -> list[dict]:
+    conn = await _pg_pool()
+    try:
+        if realm_id:
+            rows = await conn.fetch(
+                "SELECT * FROM fraud_alerts WHERE realm_id = $1 ORDER BY created_at DESC LIMIT $2",
+                realm_id, limit,
+            )
+        else:
+            rows = await conn.fetch(
+                "SELECT * FROM fraud_alerts ORDER BY created_at DESC LIMIT $1", limit,
+            )
+    finally:
+        await conn.close()
+    return [dict(row) for row in rows]
+
+
 # --------------------------------------------------------------------------
 # Local JSON file backend (dev/sandbox only)
 # --------------------------------------------------------------------------
@@ -191,6 +247,32 @@ async def _json_delete_tokens(realm_id: str) -> None:
     _json_save_store(store)
 
 
+# Local-dev fallback log, used only when DATABASE_URL is not set.
+FRAUD_ALERTS_LOG_PATH = Path(os.getenv("FRAUD_ALERTS_LOG", "fraud_alerts.json"))
+
+
+def _json_load_alerts() -> list[dict]:
+    if FRAUD_ALERTS_LOG_PATH.exists():
+        return json.loads(FRAUD_ALERTS_LOG_PATH.read_text())
+    return []
+
+
+async def _json_log_fraud_alert(**kwargs) -> None:
+    import time
+
+    alerts = _json_load_alerts()
+    kwargs["created_at"] = time.time()
+    alerts.append(kwargs)
+    FRAUD_ALERTS_LOG_PATH.write_text(json.dumps(alerts, indent=2))
+
+
+async def _json_get_fraud_alerts(realm_id: Optional[str], limit: int) -> list[dict]:
+    alerts = _json_load_alerts()
+    if realm_id:
+        alerts = [a for a in alerts if a.get("realm_id") == realm_id]
+    return list(reversed(alerts))[:limit]
+
+
 # --------------------------------------------------------------------------
 # Public API — dispatches to whichever backend is configured
 # --------------------------------------------------------------------------
@@ -223,3 +305,52 @@ async def delete_tokens(realm_id: str) -> None:
         await _pg_delete_tokens(realm_id)
     else:
         await _json_delete_tokens(realm_id)
+
+
+async def log_fraud_alert(
+    realm_id: str,
+    bill_id: str,
+    vendor_name: Optional[str],
+    amount: Optional[float],
+    risk_percent: float,
+    alert_email: Optional[str],
+    email_sent: bool,
+    email_error: Optional[str] = None,
+) -> None:
+    """Records one scored bill (and whether its alert email actually went
+    out) so you have a permanent history to look back on, independent of
+    Render's logs. Never raises — a logging failure must never be allowed
+    to break the webhook handler."""
+    try:
+        if DATABASE_URL:
+            global _schema_checked
+            if not _schema_checked:
+                await _pg_ensure_schema()
+                _schema_checked = True
+            await _pg_log_fraud_alert(
+                realm_id, bill_id, vendor_name, amount, risk_percent,
+                alert_email, email_sent, email_error,
+            )
+        else:
+            await _json_log_fraud_alert(
+                realm_id=realm_id, bill_id=bill_id, vendor_name=vendor_name,
+                amount=amount, risk_percent=risk_percent, alert_email=alert_email,
+                email_sent=email_sent, email_error=email_error,
+            )
+    except Exception:
+        import logging
+
+        logging.getLogger("b2b-fraud-detector").exception(
+            "Failed to write fraud_alerts log row for Bill %s (realm %s)", bill_id, realm_id,
+        )
+
+
+async def get_fraud_alerts(realm_id: Optional[str] = None, limit: int = 50) -> list[dict]:
+    """Returns the most recent logged alerts, newest first."""
+    if DATABASE_URL:
+        global _schema_checked
+        if not _schema_checked:
+            await _pg_ensure_schema()
+            _schema_checked = True
+        return await _pg_get_fraud_alerts(realm_id, limit)
+    return await _json_get_fraud_alerts(realm_id, limit)

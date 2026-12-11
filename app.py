@@ -117,6 +117,15 @@ async def quickbooks_callback(code: str, realmId: str, state: str):
     }
 
 
+@app.get("/alerts")
+async def list_fraud_alerts(realm_id: str | None = None, limit: int = 50):
+    """Returns the most recent high-risk bills that were scored, newest
+    first — including whether the alert email actually sent. Pass
+    ?realm_id=... to filter to one connected company."""
+    alerts = await token_store.get_fraud_alerts(realm_id=realm_id, limit=limit)
+    return {"count": len(alerts), "alerts": alerts}
+
+
 @app.post("/score-invoice")
 def score_invoice(invoice: Invoice):
     risk_prob = _score(invoice.model_dump())
@@ -185,11 +194,31 @@ async def quickbooks_webhook(
                     )
 
                     if risk_percent > HIGH_RISK_THRESHOLD * 100:
-                        send_fraud_alert(
-                            owner_email=owner_email,
+                        email_sent, email_error = False, None
+                        try:
+                            send_fraud_alert(
+                                owner_email=owner_email,
+                                vendor_name=bill_data["vendor_name"],
+                                amount=bill_data["total_amt"],
+                                risk_percent=risk_percent,
+                            )
+                            email_sent = True
+                        except Exception as exc:
+                            # Don't let a mail failure skip the database
+                            # record — that record is how you'd notice the
+                            # email never went out in the first place.
+                            email_error = str(exc)
+                            logger.exception("Failed to send fraud alert email for Bill %s", entity_id)
+
+                        await token_store.log_fraud_alert(
+                            realm_id=realm_id,
+                            bill_id=entity_id,
                             vendor_name=bill_data["vendor_name"],
                             amount=bill_data["total_amt"],
                             risk_percent=risk_percent,
+                            alert_email=owner_email,
+                            email_sent=email_sent,
+                            email_error=email_error,
                         )
                 except Exception:
                     # Never let one bad bill crash the webhook handler —
