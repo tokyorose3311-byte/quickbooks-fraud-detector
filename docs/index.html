@@ -120,7 +120,7 @@
       <h1>Catch Fake Vendor Bills Before the Money Leaves Your Books</h1>
       <p>BillHawk AI watches your QuickBooks Online bills in real time and flags the ones that look like fraud or a compromised vendor &mdash; before you ever click pay.</p>
 
-      <a class="btn-primary" href="https://qbo-fraud-detector-api.onrender.com/connect">
+      <a class="btn-primary" href="#" onclick="openModal('emailModal'); return false;">
         Connect to QuickBooks
       </a>
 
@@ -192,7 +192,7 @@
     <div class="container">
       <h2>Nothing BillHawk AI does can move your money</h2>
       <p>Access is read-only: we can see bills and vendors, never edit them, approve them, or send a payment. Your QuickBooks tokens are encrypted at rest, and you can disconnect at any time from QuickBooks' own "My Apps" menu.</p>
-      <a class="btn-primary accent" href="https://qbo-fraud-detector-api.onrender.com/connect">Connect your QuickBooks company</a>
+      <a class="btn-primary accent" href="#" onclick="openModal('emailModal'); return false;">Connect your QuickBooks company</a>
     </div>
   </section>
 
@@ -223,6 +223,19 @@
     </div>
   </div>
 
+  <!-- Alert Email Modal -->
+  <div id="emailModal" class="modal-backdrop">
+    <div class="modal" style="max-width: 420px;">
+      <h2>Where should fraud alerts go?</h2>
+      <p>We'll send real-time fraud alerts for this QuickBooks company to this email address. Use whichever inbox you (or your bookkeeper) actually check.</p>
+      <input type="email" id="alertEmailInput" placeholder="you@yourcompany.com"
+        style="width:100%; box-sizing:border-box; padding:11px 14px; margin-bottom:10px; border:1px solid #D6D3D1; border-radius:6px; font-size:0.95rem;">
+      <p id="emailError" style="display:none; color:#C2410C; font-size:0.85rem; margin-top:-4px;">Please enter a valid email address.</p>
+      <button class="close-btn" style="background:#C2410C; margin-right:8px;" onclick="submitAlertEmail()">Continue to QuickBooks</button>
+      <button class="close-btn" style="background:#fff; color:var(--dark); border:1px solid #D6D3D1;" onclick="closeModal('emailModal')">Cancel</button>
+    </div>
+  </div>
+
   <!-- Terms of Service Modal -->
   <div id="termsModal" class="modal-backdrop">
     <div class="modal">
@@ -240,6 +253,17 @@
   <script>
     function openModal(id) { document.getElementById(id).style.display = 'flex'; }
     function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    function submitAlertEmail() {
+      var input = document.getElementById('alertEmailInput');
+      var email = input.value.trim();
+      var isValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      if (!isValid) {
+        document.getElementById('emailError').style.display = 'block';
+        return;
+      }
+      window.location.href = 'https://qbo-fraud-detector-api.onrender.com/connect?alert_email=' + encodeURIComponent(email);
+    }
   </script>
 </body>
 </html>
