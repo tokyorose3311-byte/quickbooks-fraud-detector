@@ -72,6 +72,26 @@
     .steps .card { background: #fff; }
     .step-label { font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: var(--accent); font-size: 0.85rem; margin-bottom: 10px; }
 
+    /* Pricing */
+    .pricing { padding: 64px 0; }
+    .pricing h2 { text-align: center; margin-bottom: 10px; font-size: 1.85rem; }
+    .pricing .subhead { text-align: center; color: var(--slate); margin-bottom: 40px; font-size: 1.02rem; }
+    .price-card {
+      max-width: 400px; margin: 0 auto; border: 2px solid var(--accent); border-radius: 14px;
+      padding: 40px 36px; text-align: center; background: #fff;
+    }
+    .price-card .badge {
+      display: inline-block; background: var(--accent); color: #fff; font-size: 0.78rem;
+      font-weight: 700; letter-spacing: 0.03em; padding: 5px 14px; border-radius: 999px; margin-bottom: 18px;
+    }
+    .price-card .amount { font-family: 'Space Grotesk', sans-serif; font-size: 2.75rem; font-weight: 700; }
+    .price-card .amount span { font-size: 1rem; font-weight: 500; color: var(--slate); }
+    .price-card .trial { color: var(--accent); font-weight: 600; margin: 10px 0 24px; }
+    .price-card ul { list-style: none; text-align: left; margin: 0 0 30px; padding: 0; }
+    .price-card li { padding: 8px 0; color: var(--slate); font-size: 0.95rem; display: flex; align-items: flex-start; gap: 10px; }
+    .price-card li svg { flex-shrink: 0; margin-top: 3px; }
+    .price-card .fine-print { font-size: 0.82rem; color: var(--muted); margin-top: 16px; }
+
     /* Trust / CTA band */
     .cta-band { background: var(--dark); padding: 64px 0; text-align: center; }
     .cta-band h2 { color: #fff; font-size: 1.7rem; margin-bottom: 16px; }
@@ -184,6 +204,38 @@
           <h3>Verify before you pay</h3>
           <p>A high-risk bill triggers an alert telling you to confirm the vendor by phone, using a number you already trust, before releasing funds.</p>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pricing">
+    <div class="container">
+      <h2>Simple, honest pricing</h2>
+      <p class="subhead">One plan. No tiers to figure out, no per-seat math.</p>
+      <div class="price-card">
+        <div class="badge">7-DAY FREE TRIAL</div>
+        <div class="amount">$49.99<span>/month</span></div>
+        <div class="trial">Try it free for 7 days — cancel anytime, no charge if you cancel during the trial</div>
+        <ul>
+          <li>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            Unlimited bills scored, in real time
+          </li>
+          <li>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            Instant email fraud alerts
+          </li>
+          <li>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            Read-only QuickBooks access — never moves money
+          </li>
+          <li>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            Cancel anytime from QuickBooks' own "My Apps" menu
+          </li>
+        </ul>
+        <a class="btn-primary accent" href="#" onclick="openModal('emailModal'); return false;">Start your free trial</a>
+        <div class="fine-print">Billing starts after the 7-day trial unless you cancel.</div>
       </div>
     </div>
   </section>
