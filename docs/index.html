@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BillHawk AI | Real-Time QuickBooks Vendor Fraud Protection</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #C2410C;
+      --accent-hover: #9A3412;
+      --dark: #1C1917;
+      --slate: #57534E;
+      --muted: #78716C;
+      --light-bg: #F5F5F4;
+      --border: #E7E5E4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--dark);
+      line-height: 1.6;
+      background-color: #FAFAF8;
+    }
+    h1, h2, h3 { font-family: 'Space Grotesk', system-ui, sans-serif; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+    /* Header */
+    header { border-bottom: 1px solid var(--border); padding: 20px 0; }
+    .nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .logo { font-weight: 700; font-size: 1.3rem; color: var(--dark); display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
+    .badge {
+      background: #FEF3EC; color: var(--accent); font-size: 0.72rem; text-transform: uppercase;
+      padding: 4px 10px; border-radius: 999px; font-weight: 700; letter-spacing: 0.02em;
+    }
+
+    /* Hero */
+    .hero { text-align: center; padding: 72px 0 56px; }
+    .hero h1 { font-size: 2.75rem; line-height: 1.18; max-width: 820px; margin: 0 auto 22px; letter-spacing: -0.02em; }
+    .hero p { font-size: 1.15rem; color: var(--slate); max-width: 640px; margin: 0 auto 32px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 10px; background-color: var(--dark); color: #fff;
+      font-weight: 700; font-size: 1.05rem; padding: 17px 34px; border-radius: 4px; text-decoration: none;
+      transition: background 0.2s ease; box-shadow: 0 10px 24px rgba(28, 25, 23, 0.18);
+    }
+    .btn-primary:hover { background-color: #292524; }
+    .btn-primary.accent { background-color: var(--accent); }
+    .btn-primary.accent:hover { background-color: var(--accent-hover); }
+    .trust-note { margin-top: 16px; font-size: 0.9rem; color: var(--muted); }
+
+    /* Proof strip */
+    .proof {
+      margin: 48px auto 0; max-width: 760px; background: var(--dark); border-radius: 12px; padding: 28px 32px;
+      display: flex; flex-wrap: wrap; gap: 24px; justify-content: space-between; text-align: left;
+    }
+    .proof .label { font-size: 0.75rem; color: #A8A29E; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .proof .value { font-size: 1.1rem; font-weight: 600; color: #fff; }
+    .proof .value small { color: #78716C; font-weight: 400; font-size: 0.95rem; }
+    .proof .value.score { color: var(--accent); font-weight: 700; }
+
+    /* Features */
+    .features { padding: 56px 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+    .card { border: 1px solid var(--border); border-radius: 10px; padding: 30px; background: #fff; }
+    .card svg { margin-bottom: 14px; }
+    .card h3 { margin-bottom: 10px; font-size: 1.15rem; }
+    .card p { color: var(--slate); font-size: 0.97rem; }
+
+    /* How it works */
+    .steps { background: var(--light-bg); padding: 60px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .steps h2 { text-align: center; margin-bottom: 40px; font-size: 1.85rem; }
+    .steps .card { background: #fff; }
+    .step-label { font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: var(--accent); font-size: 0.85rem; margin-bottom: 10px; }
+
+    /* Trust / CTA band */
+    .cta-band { background: var(--dark); padding: 64px 0; text-align: center; }
+    .cta-band h2 { color: #fff; font-size: 1.7rem; margin-bottom: 16px; }
+    .cta-band p { color: #D6D3D1; max-width: 620px; margin: 0 auto 30px; font-size: 1.02rem; }
+
+    /* Footer */
+    footer { padding: 40px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
+    .footer-links { display: flex; justify-content: center; gap: 24px; margin-bottom: 14px; flex-wrap: wrap; }
+    .footer-links a { color: var(--muted); text-decoration: underline; cursor: pointer; }
+    .footer-links a:hover { color: var(--dark); }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(28, 25, 23, 0.6);
+      align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .modal {
+      background: #fff; max-width: 600px; width: 100%; max-height: 80vh; overflow-y: auto;
+      border-radius: 10px; padding: 34px; text-align: left;
+    }
+    .modal h2 { margin-bottom: 14px; font-size: 1.3rem; }
+    .modal p, .modal li { color: var(--slate); font-size: 0.92rem; margin-bottom: 12px; }
+    .modal ul { padding-left: 20px; margin-bottom: 14px; }
+    .close-btn {
+      margin-top: 4px; background: var(--dark); color: #fff; border: none;
+      padding: 11px 22px; border-radius: 6px; cursor: pointer; font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="container nav">
+      <div class="logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2L4 9l2 2 1-1v8a1 1 0 0 0 1 1h1v-4h6v4h1a1 1 0 0 0 1-1v-8l1 1 2-2-8-7z" fill="#C2410C"/>
+        </svg>
+        BillHawk AI <span class="badge">Read-Only Security</span>
+      </div>
+      <a href="mailto:support@billhawkai.com" style="color: var(--slate); text-decoration: none; font-size: 0.95rem;">Contact support</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container">
+      <h1>Catch Fake Vendor Bills Before the Money Leaves Your Books</h1>
+      <p>BillHawk AI watches your QuickBooks Online bills in real time and flags the ones that look like fraud or a compromised vendor &mdash; before you ever click pay.</p>
+
+      <a class="btn-primary" href="https://qbo-fraud-detector-api.onrender.com/connect">
+        Connect to QuickBooks
+      </a>
+
+      <div class="trust-note">Read-only access &bull; We can never edit bills or move funds &bull; Disconnect anytime</div>
+
+      <div class="proof">
+        <div>
+          <div class="label">Vendor flagged</div>
+          <div class="value">Diego's Road Warrior Bodyshop</div>
+        </div>
+        <div>
+          <div class="label">Bill amount</div>
+          <div class="value">$3,500 <small>vs. $755 avg</small></div>
+        </div>
+        <div>
+          <div class="label">Risk score</div>
+          <div class="value score">93% fraud risk</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features">
+    <div class="container">
+      <div class="grid">
+        <div class="card">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" stroke="#C2410C" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="#C2410C" stroke-width="1.8"/></svg>
+          <h3>Vendor profile change alerts</h3>
+          <p>Flags any bill submitted right after a vendor's bank details, address, or email were edited &mdash; the clearest sign of a business email compromise.</p>
+        </div>
+        <div class="card">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V11M11 19V5M18 19v-7" stroke="#C2410C" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <h3>Invoice spike detection</h3>
+          <p>Compares every incoming bill to that specific vendor's own history, so an oversized, duplicate, or split invoice stands out immediately.</p>
+        </div>
+        <div class="card">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v3.3c0 .7-.3 1.4-.8 1.9L5 14h14l-2.2-1.8c-.5-.5-.8-1.2-.8-1.9V7a4 4 0 0 0-4-4z" stroke="#C2410C" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 17a2.5 2.5 0 0 0 5 0" stroke="#C2410C" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <h3>Instant alerts, straight to you</h3>
+          <p>The moment a bill crosses your risk threshold, the owner or bookkeeper gets an email naming the vendor, the amount, and the score &mdash; before payment goes out.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="steps">
+    <div class="container">
+      <h2>How It Works</h2>
+      <div class="grid">
+        <div class="card">
+          <div class="step-label">STEP 1</div>
+          <h3>Connect in one click</h3>
+          <p>Authorize read-only access through Intuit's own OAuth login. Nothing to install, no spreadsheets to upload.</p>
+        </div>
+        <div class="card">
+          <div class="step-label">STEP 2</div>
+          <h3>Every bill is scored instantly</h3>
+          <p>The moment a bill is created or updated in QuickBooks, our model scores its fraud risk in under two seconds.</p>
+        </div>
+        <div class="card">
+          <div class="step-label">STEP 3</div>
+          <h3>Verify before you pay</h3>
+          <p>A high-risk bill triggers an alert telling you to confirm the vendor by phone, using a number you already trust, before releasing funds.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-band">
+    <div class="container">
+      <h2>Nothing BillHawk AI does can move your money</h2>
+      <p>Access is read-only: we can see bills and vendors, never edit them, approve them, or send a payment. Your QuickBooks tokens are encrypted at rest, and you can disconnect at any time from QuickBooks' own "My Apps" menu.</p>
+      <a class="btn-primary accent" href="https://qbo-fraud-detector-api.onrender.com/connect">Connect your QuickBooks company</a>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <div class="footer-links">
+        <a onclick="openModal('privacyModal')">Privacy Policy</a>
+        <a onclick="openModal('termsModal')">Terms of Service (EULA)</a>
+        <a href="mailto:support@billhawkai.com">support@billhawkai.com</a>
+      </div>
+      <p>&copy; 2026 BillHawk AI. Independent third-party application for QuickBooks Online.</p>
+    </div>
+  </footer>
+
+  <!-- Privacy Policy Modal -->
+  <div id="privacyModal" class="modal-backdrop">
+    <div class="modal">
+      <h2>Privacy Policy</h2>
+      <p><strong>Effective Date:</strong> December 2026</p>
+      <p>BillHawk AI ("we," "our," or "us") respects your financial privacy. This policy explains what QuickBooks Online data we access and how we protect it:</p>
+      <ul>
+        <li><strong>Data Accessed:</strong> With your explicit OAuth 2.0 authorization, we access read-only QuickBooks Online <code>Bill</code> and <code>Vendor</code> records solely to calculate fraud risk scores.</li>
+        <li><strong>Security & Encryption:</strong> All QuickBooks OAuth tokens are encrypted at rest and transmitted strictly over TLS/HTTPS.</li>
+        <li><strong>No Data Sharing:</strong> We never sell, rent, or share your financial data with third parties or advertisers.</li>
+        <li><strong>Revoking Access:</strong> You may disconnect BillHawk AI at any time from your QuickBooks Online "My Apps" menu or by emailing <strong>support@billhawkai.com</strong>, upon which your tokens and records are permanently deleted.</li>
+      </ul>
+      <button class="close-btn" onclick="closeModal('privacyModal')">Close</button>
+    </div>
+  </div>
+
+  <!-- Terms of Service Modal -->
+  <div id="termsModal" class="modal-backdrop">
+    <div class="modal">
+      <h2>Terms of Service (End User License Agreement)</h2>
+      <p><strong>Effective Date:</strong> December 2026</p>
+      <ul>
+        <li><strong>Informational Service:</strong> BillHawk AI provides automated risk scoring and alerts for informational purposes only. You remain solely responsible for verifying vendor payment instructions and authorizing disbursements.</li>
+        <li><strong>Read-Only Operation:</strong> Our service does not initiate payments, modify accounting entries, or act as a financial institution or accounting firm.</li>
+        <li><strong>Support:</strong> For billing, technical assistance, or account deletion, contact <strong>support@billhawkai.com</strong>.</li>
+      </ul>
+      <button class="close-btn" onclick="closeModal('termsModal')">Close</button>
+    </div>
+  </div>
+
+  <script>
+    function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+  </script>
+</body>
+</html>
