@@ -17,7 +17,7 @@ import os
 import joblib
 import pandas as pd
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 import oauth_qbo
@@ -91,7 +91,63 @@ def connect_quickbooks(alert_email: str | None = None):
     return RedirectResponse(oauth_qbo.build_authorize_url(alert_email=alert_email))
 
 
-@app.get("/callback")
+def _connected_page(realm_id: str, alert_email: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Connected - BillHawk AI</title>
+<style>
+  body {{
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #1C1917; color: #F5F5F4;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 24px; box-sizing: border-box;
+  }}
+  .card {{
+    max-width: 440px; width: 100%; background: #292524; border: 1px solid #44403C;
+    border-radius: 16px; padding: 40px 32px; text-align: center;
+  }}
+  .check {{
+    width: 56px; height: 56px; border-radius: 50%; background: #C2410C;
+    display: flex; align-items: center; justify-content: center; margin: 0 auto 20px;
+  }}
+  h1 {{ font-size: 22px; margin: 0 0 12px; }}
+  p {{ color: #A8A29E; line-height: 1.5; margin: 0 0 8px; font-size: 15px; }}
+  .meta {{
+    margin-top: 24px; padding-top: 20px; border-top: 1px solid #44403C;
+    font-size: 13px; color: #78716C; text-align: left;
+  }}
+  .meta div {{ margin-bottom: 6px; }}
+  .meta b {{ color: #D6D3D1; }}
+  a.btn {{
+    display: inline-block; margin-top: 24px; background: #C2410C; color: #fff;
+    text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; font-size: 14px;
+  }}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="check">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    </div>
+    <h1>You're connected</h1>
+    <p>BillHawk AI is now watching this QuickBooks company's bills in real time.</p>
+    <p>We only ever read your bills and vendors — we can never edit them or move funds.</p>
+    <div class="meta">
+      <div><b>Company ID:</b> {realm_id}</div>
+      <div><b>Fraud alerts go to:</b> {alert_email}</div>
+    </div>
+    <a class="btn" href="https://billhawkai.store">Back to BillHawk AI</a>
+  </div>
+</body>
+</html>"""
+
+
+@app.get("/callback", response_class=HTMLResponse)
 async def quickbooks_callback(code: str, realmId: str, state: str):
     """QuickBooks redirects here after the user approves access. Exchanges
     the authorization code for tokens and stores them for this realm."""
@@ -103,18 +159,9 @@ async def quickbooks_callback(code: str, realmId: str, state: str):
         logger.exception("OAuth token exchange failed for realm %s", realmId)
         raise HTTPException(status_code=502, detail="Token exchange with QuickBooks failed")
 
-    backend = "Postgres (encrypted)" if token_store.DATABASE_URL else "local JSON file"
-    saved_alert_email = tokens.get("alert_email")
-    return {
-        "status": "connected",
-        "realm_id": realmId,
-        "message": f"QuickBooks company connected. Tokens stored in: {backend}. This app will auto-refresh them.",
-        "alert_email_saved": saved_alert_email,
-        "alert_email_warning": None if saved_alert_email else (
-            "No alert_email was provided on /connect — this company will fall back to "
-            "ALERT_RECIPIENT_EMAIL (if set) for fraud alerts."
-        ),
-    }
+    saved_alert_email = tokens.get("alert_email") or os.getenv("ALERT_RECIPIENT_EMAIL")
+    alert_email_display = saved_alert_email or "not set — add ALERT_RECIPIENT_EMAIL so alerts have somewhere to go"
+    return _connected_page(realm_id=realmId, alert_email=alert_email_display)
 
 
 @app.get("/alerts")
