@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Disconnected | BillHawk AI</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #C2410C;
+      --accent-hover: #9A3412;
+      --dark: #1C1917;
+      --slate: #57534E;
+      --muted: #78716C;
+      --border: #E7E5E4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--dark);
+      line-height: 1.6;
+      background-color: #FAFAF8;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    h1 { font-family: 'Space Grotesk', system-ui, sans-serif; }
+    .card {
+      max-width: 460px; width: 100%; text-align: center; padding: 48px 36px;
+      background: #fff; border: 1px solid var(--border); border-radius: 14px; margin: 24px;
+    }
+    .icon { margin-bottom: 20px; }
+    h1 { font-size: 1.5rem; margin-bottom: 14px; }
+    p { color: var(--slate); margin-bottom: 28px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 10px; background-color: var(--accent); color: #fff;
+      font-weight: 700; font-size: 1rem; padding: 14px 28px; border-radius: 4px; text-decoration: none;
+    }
+    .btn-primary:hover { background-color: var(--accent-hover); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" stroke="#78716C" stroke-width="1.8"/>
+        <path d="M9 9l6 6M15 9l-6 6" stroke="#78716C" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <h1>Your QuickBooks company has been disconnected</h1>
+    <p>BillHawk AI no longer has access to this QuickBooks Online company. Your stored tokens and bill data for this connection have been deleted. You can reconnect at any time if you change your mind.</p>
+    <a class="btn-primary" href="/">Reconnect to QuickBooks</a>
+  </div>
+</body>
+</html>
