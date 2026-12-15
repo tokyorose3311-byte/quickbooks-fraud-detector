@@ -264,12 +264,17 @@
     <div class="modal">
       <h2>Privacy Policy</h2>
       <p><strong>Effective Date:</strong> December 2026</p>
-      <p>BillHawk AI ("we," "our," or "us") respects your financial privacy. This policy explains what QuickBooks Online data we access and how we protect it:</p>
+      <p>BillHawk AI ("we," "our," or "us") respects your financial privacy. This policy explains what QuickBooks Online data we access, why, and how we protect it.</p>
       <ul>
-        <li><strong>Data Accessed:</strong> With your explicit OAuth 2.0 authorization, we access read-only QuickBooks Online <code>Bill</code> and <code>Vendor</code> records solely to calculate fraud risk scores.</li>
-        <li><strong>Security & Encryption:</strong> All QuickBooks OAuth tokens are encrypted at rest and transmitted strictly over TLS/HTTPS.</li>
-        <li><strong>No Data Sharing:</strong> We never sell, rent, or share your financial data with third parties or advertisers.</li>
-        <li><strong>Revoking Access:</strong> You may disconnect BillHawk AI at any time from your QuickBooks Online "My Apps" menu or by emailing <strong>support@billhawkai.store</strong>, upon which your tokens and records are permanently deleted.</li>
+        <li><strong>Data Accessed:</strong> With your explicit OAuth 2.0 authorization through Intuit, we access read-only QuickBooks Online <code>Bill</code> and <code>Vendor</code> records (vendor name, bill amount, dates, and related metadata) solely to calculate a fraud risk score for each bill.</li>
+        <li><strong>Why We Access It:</strong> This data is used only to detect signs of vendor fraud &mdash; such as a sudden change to vendor details or an unusual invoice amount &mdash; and to send you a risk alert. We do not use it for advertising, profiling, or any purpose unrelated to fraud detection.</li>
+        <li><strong>Data Retention:</strong> We retain bill and vendor records, and the alert history generated from them, only for as long as your QuickBooks company is connected, plus up to 30 days afterward to allow for account recovery. After that, or immediately upon your request, this data is permanently deleted from our systems.</li>
+        <li><strong>Security &amp; Encryption:</strong> All QuickBooks OAuth tokens are encrypted at rest and all traffic between your browser, QuickBooks, and our servers is transmitted strictly over TLS/HTTPS. Access to production data is restricted to the systems that need it to operate the service.</li>
+        <li><strong>No Data Sharing:</strong> We never sell, rent, or share your financial data with third parties, advertisers, or data brokers. Your data is never used to train shared or third-party models.</li>
+        <li><strong>Your Rights:</strong> You can request a copy of the data we hold about your connection, or request its deletion, at any time by emailing <strong>support@billhawkai.store</strong>. We respond to such requests within 10 business days.</li>
+        <li><strong>Revoking Access:</strong> You may disconnect BillHawk AI at any time from your QuickBooks Online "My Apps" menu, or by emailing us, upon which your tokens and records are permanently deleted per the retention terms above.</li>
+        <li><strong>Children's Privacy:</strong> BillHawk AI is a business tool not directed at or intended for use by anyone under 18.</li>
+        <li><strong>Changes to This Policy:</strong> If this policy changes materially, we'll post the update here and, where required, notify connected users by email.</li>
       </ul>
       <button class="close-btn" onclick="closeModal('privacyModal')">Close</button>
     </div>
@@ -294,8 +299,13 @@
       <h2>Terms of Service (End User License Agreement)</h2>
       <p><strong>Effective Date:</strong> December 2026</p>
       <ul>
-        <li><strong>Informational Service:</strong> BillHawk AI provides automated risk scoring and alerts for informational purposes only. You remain solely responsible for verifying vendor payment instructions and authorizing disbursements.</li>
-        <li><strong>Read-Only Operation:</strong> Our service does not initiate payments, modify accounting entries, or act as a financial institution or accounting firm.</li>
+        <li><strong>Informational Service:</strong> BillHawk AI provides automated risk scoring and alerts for informational purposes only. It is a decision-support tool, not a guarantee &mdash; a low score does not confirm a bill is legitimate, and a high score does not confirm fraud. You remain solely responsible for verifying vendor payment instructions and authorizing disbursements.</li>
+        <li><strong>Read-Only Operation:</strong> Our service does not initiate payments, modify accounting entries, or act as a financial institution, payment processor, or accounting firm.</li>
+        <li><strong>Subscription &amp; Billing:</strong> BillHawk AI is offered at $49.99/month with a 7-day free trial. You will not be charged during the trial, and billing begins automatically at the end of the trial unless you cancel first. You may cancel at any time from QuickBooks Online's "My Apps" menu or by emailing us; cancellation stops future billing but does not refund the current billing period.</li>
+        <li><strong>Disclaimer of Warranties:</strong> The service is provided "as is," without warranties of any kind, express or implied, including fitness for a particular purpose. We do not guarantee that every fraudulent bill will be detected or that every flagged bill is actually fraudulent.</li>
+        <li><strong>Limitation of Liability:</strong> To the maximum extent permitted by law, BillHawk AI is not liable for any financial loss, including payments made to a fraudulent vendor, arising from use of or reliance on the service's alerts or risk scores.</li>
+        <li><strong>Termination:</strong> We may suspend or terminate access for misuse of the service, non-payment, or violation of these terms. You may terminate by disconnecting the app at any time.</li>
+        <li><strong>Governing Law:</strong> These terms are governed by the laws of the United States and the state in which BillHawk AI is operated, without regard to conflict-of-law principles.</li>
         <li><strong>Support:</strong> For billing, technical assistance, or account deletion, contact <strong>support@billhawkai.store</strong>.</li>
       </ul>
       <button class="close-btn" onclick="closeModal('termsModal')">Close</button>
