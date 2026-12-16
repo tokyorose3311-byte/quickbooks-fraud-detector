@@ -125,6 +125,8 @@ def _connected_page(realm_id: str, alert_email: str) -> str:
     display: inline-block; margin-top: 24px; background: #C2410C; color: #fff;
     text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; font-size: 14px;
   }}
+  .support {{ margin-top: 20px; font-size: 13px; color: #78716C; }}
+  .support a {{ color: #FB923C; text-decoration: none; }}
 </style>
 </head>
 <body>
@@ -142,6 +144,7 @@ def _connected_page(realm_id: str, alert_email: str) -> str:
       <div><b>Fraud alerts go to:</b> {alert_email}</div>
     </div>
     <a class="btn" href="https://billhawkai.store">Back to BillHawk AI</a>
+    <div class="support">Need help? <a href="mailto:support@billhawkai.store">support@billhawkai.store</a></div>
   </div>
 </body>
 </html>"""

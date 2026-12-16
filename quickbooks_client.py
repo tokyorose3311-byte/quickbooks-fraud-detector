@@ -157,7 +157,9 @@ def send_fraud_alert(owner_email: str, vendor_name: str, amount: float, risk_per
         f"- Amount: ${amount:,.2f}\n"
         f"- Fraud Risk Score: {risk_percent}%\n\n"
         f"Recommended Action: HOLD PAYMENT and call the vendor using a known, "
-        f"trusted phone number before releasing funds."
+        f"trusted phone number before releasing funds.\n\n"
+        f"Questions about this alert or your BillHawk AI connection? "
+        f"Contact support@billhawkai.store."
     )
 
     with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=15) as server:
