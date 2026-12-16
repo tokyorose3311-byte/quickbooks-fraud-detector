@@ -237,13 +237,18 @@ async def quickbooks_webhook(
                     bill_data = await fetch_and_extract_features(realm_id, entity_id, customer_qbo_token)
                     risk_prob = _score(bill_data["features"])
                     risk_percent = round(risk_prob * 100, 1)
+                    identity_flags = bill_data.get("identity_flags", [])
 
                     logger.info(
-                        "Scored Bill %s for realm %s: %.1f%% fraud risk",
-                        entity_id, realm_id, risk_percent,
+                        "Scored Bill %s for realm %s: %.1f%% fraud risk (%d identity flag(s))",
+                        entity_id, realm_id, risk_percent, len(identity_flags),
                     )
 
-                    if risk_percent > HIGH_RISK_THRESHOLD * 100:
+                    # Alert when the AI score is high OR a vendor-identity
+                    # rule flag fired (missing/malformed contact info, or a
+                    # look-alike vendor name) — these catch patterns the
+                    # model itself isn't trained to see.
+                    if risk_percent > HIGH_RISK_THRESHOLD * 100 or identity_flags:
                         email_sent, email_error = False, None
                         try:
                             send_fraud_alert(
@@ -251,6 +256,7 @@ async def quickbooks_webhook(
                                 vendor_name=bill_data["vendor_name"],
                                 amount=bill_data["total_amt"],
                                 risk_percent=risk_percent,
+                                identity_flags=identity_flags,
                             )
                             email_sent = True
                         except Exception as exc:
