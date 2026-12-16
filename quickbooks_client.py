@@ -6,6 +6,7 @@ feature set the fraud model expects, and can send an email alert
 over SMTP (works with Gmail, SendGrid, Amazon SES, etc. — anything
 that speaks SMTP).
 """
+import logging
 import os
 import re
 import smtplib
@@ -13,6 +14,19 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 
 import httpx
+
+logger = logging.getLogger("b2b-fraud-detector")
+
+
+def _log_intuit_tid(response: httpx.Response, call_label: str) -> None:
+    """Captures the intuit_tid response header on every QuickBooks API call.
+
+    Intuit recommends logging this value: it's the unique ID their support
+    team uses to trace a specific request server-side when troubleshooting,
+    so we record it alongside the endpoint it came from."""
+    tid = response.headers.get("intuit_tid")
+    if tid:
+        logger.info("intuit_tid=%s call=%s status=%s", tid, call_label, response.status_code)
 
 # --- QuickBooks API configuration ------------------------------------
 # QBO_ENVIRONMENT controls which QuickBooks host is used. Keep this as
@@ -55,6 +69,7 @@ async def fetch_and_extract_features(realm_id: str, bill_id: str, access_token: 
     async with httpx.AsyncClient(timeout=15.0) as client:
         # 1. Fetch the new or updated Bill
         bill_res = await client.get(f"{QBO_BASE_URL}/{realm_id}/bill/{bill_id}", headers=headers)
+        _log_intuit_tid(bill_res, "get_bill")
         bill_res.raise_for_status()
         bill = bill_res.json().get("Bill", {})
 
@@ -65,6 +80,7 @@ async def fetch_and_extract_features(realm_id: str, bill_id: str, access_token: 
 
         # 2. Fetch the Vendor's profile
         vendor_res = await client.get(f"{QBO_BASE_URL}/{realm_id}/vendor/{vendor_id}", headers=headers)
+        _log_intuit_tid(vendor_res, "get_vendor")
         vendor_res.raise_for_status()
         vendor = vendor_res.json().get("Vendor", {})
 
@@ -76,6 +92,7 @@ async def fetch_and_extract_features(realm_id: str, bill_id: str, access_token: 
             params={"query": query},
             headers=headers,
         )
+        _log_intuit_tid(hist_res, "query_vendor_bills")
         hist_res.raise_for_status()
         past_bills = hist_res.json().get("QueryResponse", {}).get("Bill", [])
         past_amounts = [float(b["TotalAmt"]) for b in past_bills if b.get("Id") != bill_id]
