@@ -31,11 +31,24 @@ QBO_REDIRECT_URI = os.getenv("QBO_REDIRECT_URI", "http://localhost:8000/callback
 QBO_SCOPE = os.getenv("QBO_SCOPE", "com.intuit.quickbooks.accounting")
 
 # In-memory CSRF state for a single-process deployment, mapping the random
-# state token to the alert email the customer gave us before being sent to
-# QuickBooks. If you ever run more than one app instance behind a load
-# balancer, move this to a shared store (e.g. Redis) keyed by state, with a
-# short TTL, instead of a local dict.
-_pending_states: dict[str, str | None] = {}
+# state token to {"alert_email": ..., "created_at": ...} — the alert email
+# the customer gave us before being sent to QuickBooks, plus the time the
+# state was minted. States are single-use and expire after
+# STATE_TTL_SECONDS; expired entries are purged lazily. If you ever run
+# more than one app instance behind a load balancer, move this to a shared
+# store (e.g. Redis) keyed by state, with the same TTL, instead of a local
+# dict.
+STATE_TTL_SECONDS = 600  # 10 minutes to finish the consent round-trip
+
+_pending_states: dict[str, dict] = {}
+
+
+def _purge_expired_states() -> None:
+    cutoff = time.time() - STATE_TTL_SECONDS
+    for state in [
+        s for s, rec in _pending_states.items() if rec["created_at"] < cutoff
+    ]:
+        del _pending_states[state]
 
 
 def _require_client_credentials() -> None:
@@ -55,8 +68,9 @@ def build_authorize_url(alert_email: str | None = None) -> str:
     once they approve the connection.
     """
     _require_client_credentials()
+    _purge_expired_states()
     state = secrets.token_urlsafe(24)
-    _pending_states[state] = alert_email
+    _pending_states[state] = {"alert_email": alert_email, "created_at": time.time()}
 
     params = {
         "client_id": QBO_CLIENT_ID,
@@ -68,14 +82,46 @@ def build_authorize_url(alert_email: str | None = None) -> str:
     return f"{AUTHORIZE_URL}?{urlencode(params)}"
 
 
+async def _verify_token_matches_realm(access_token: str, realm_id: str) -> None:
+    """Confirms a freshly-minted access token is actually valid for
+    realm_id before anything is stored under it.
+
+    The realmId in the OAuth redirect's query string is client-controlled,
+    so storing tokens keyed by it unverified would let a crafted callback
+    park a token under the wrong company. Asking QuickBooks for that
+    realm's companyinfo with the new token fails with 401/403 unless the
+    token really was issued for it — that's the binding.
+    """
+    from quickbooks_client import QBO_BASE_URL, _safe_qbo_id  # no circular import: quickbooks_client never imports this module
+
+    realm_id = _safe_qbo_id(realm_id, "realm_id")
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            f"{QBO_BASE_URL}/{realm_id}/companyinfo/{realm_id}",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Accept": "application/json",
+            },
+        )
+    if resp.status_code in (401, 403, 404):
+        raise ValueError(
+            "QuickBooks rejected the new token for this company — the realm in "
+            "the redirect does not match the authorization. Nothing was saved."
+        )
+    resp.raise_for_status()
+
+
 async def exchange_code_for_tokens(code: str, realm_id: str, state: str) -> dict:
     """Exchanges an authorization code for access/refresh tokens and saves
     them to the local token store, keyed by realm_id."""
     _require_client_credentials()
 
-    if state not in _pending_states:
+    record = _pending_states.pop(state, None)
+    if record is None:
         raise ValueError("Unrecognized or already-used OAuth state parameter.")
-    alert_email = _pending_states.pop(state)
+    if time.time() - record["created_at"] > STATE_TTL_SECONDS:
+        raise ValueError("OAuth state has expired — restart the flow from /connect.")
+    alert_email = record["alert_email"]
 
     async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post(
@@ -99,6 +145,10 @@ async def exchange_code_for_tokens(code: str, realm_id: str, state: str) -> dict
         "expires_at": time.time() + payload.get("expires_in", 3600),
         "alert_email": alert_email,
     }
+
+    # Bind the tokens to the realm they claim before storing them (see
+    # _verify_token_matches_realm above).
+    await _verify_token_matches_realm(tokens["access_token"], realm_id)
 
     await token_store.save_tokens(realm_id, tokens)
     return tokens
