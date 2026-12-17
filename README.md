@@ -138,6 +138,22 @@ the original prototype:
   and trains with `class_weight="balanced"`, which reliably separates
   the suspicious and routine example invoices (see `tests/test_model.py`).
 
+## Security notes
+
+- **`GET /alerts` is authenticated.** Send `X-API-Key: <ALERTS_API_KEY>`
+  (generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`).
+  While `ALERTS_API_KEY` is unset the endpoint answers `503` — fail closed.
+- **OAuth `state` is single-use and expires after 10 minutes**, and on
+  `/callback` the fresh token is verified against the `realmId` it claims
+  (a `companyinfo` call with the new token) before anything is stored, so
+  a crafted callback can't park a token under the wrong company.
+- **Webhook events are deduplicated by (realm, bill, operation) for 10
+  minutes and scored in a background task**, so the handler returns its
+  200 inside Intuit's 3-second window and Intuit's at-least-once retries
+  don't double-alert. Both the dedup cache and the OAuth state dict are
+  in-memory: run more than one instance behind a load balancer and move
+  them to a shared store (e.g. Redis).
+
 ## Known limitations (read before going to production)
 
 - **The model is trained on synthetic data labeled by the same rules
