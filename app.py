@@ -35,6 +35,12 @@ HIGH_RISK_THRESHOLD = 0.70
 # every webhook request is rejected rather than silently trusted.
 INTUIT_VERIFIER_TOKEN = os.getenv("INTUIT_WEBHOOK_TOKEN")
 
+# Protects GET /alerts, which exposes fraud-alert history (vendor names,
+# bill amounts, risk scores). There is no safe default: if it's not set,
+# /alerts refuses every request (fail closed) rather than being silently
+# public. Generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"
+ALERTS_API_KEY = os.getenv("ALERTS_API_KEY")
+
 app = FastAPI(title="B2B Fraud Detection API", version="1.1")
 
 try:
@@ -168,10 +174,24 @@ async def quickbooks_callback(code: str, realmId: str, state: str):
 
 
 @app.get("/alerts")
-async def list_fraud_alerts(realm_id: str | None = None, limit: int = 50):
+async def list_fraud_alerts(
+    realm_id: str | None = None,
+    limit: int = 50,
+    x_api_key: str | None = Header(default=None),
+):
     """Returns the most recent high-risk bills that were scored, newest
     first — including whether the alert email actually sent. Pass
-    ?realm_id=... to filter to one connected company."""
+    ?realm_id=... to filter to one connected company.
+
+    Requires a valid X-API-Key header matching ALERTS_API_KEY. Fails closed:
+    if ALERTS_API_KEY isn't configured, every request is rejected rather than
+    silently served."""
+    if not ALERTS_API_KEY:
+        logger.error("ALERTS_API_KEY is not set; refusing /alerts request.")
+        raise HTTPException(status_code=503, detail="Alerts endpoint is not configured.")
+    if not x_api_key or not hmac.compare_digest(x_api_key, ALERTS_API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing API key.")
+
     alerts = await token_store.get_fraud_alerts(realm_id=realm_id, limit=limit)
     return {"count": len(alerts), "alerts": alerts}
 
