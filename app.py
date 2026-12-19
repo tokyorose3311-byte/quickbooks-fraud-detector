@@ -13,12 +13,14 @@ import hashlib
 import hmac
 import logging
 import os
+import time
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 import oauth_qbo
 import token_store
@@ -34,6 +36,21 @@ HIGH_RISK_THRESHOLD = 0.70
 # (Webhooks -> Verifier Token). There is no safe default: if it's not set,
 # every webhook request is rejected rather than silently trusted.
 INTUIT_VERIFIER_TOKEN = os.getenv("INTUIT_WEBHOOK_TOKEN")
+
+# Required to call GET /alerts. Generate one with:
+#   python -c "import secrets; print(secrets.token_urlsafe(32))"
+# Fail-closed: while it's unset, /alerts answers 503 rather than serving
+# every connected company's fraud history to the open internet.
+ALERTS_API_KEY = os.getenv("ALERTS_API_KEY")
+
+# Webhook dedup: Intuit's delivery is at-least-once — it retries any
+# notification it didn't get a 200 for — so the same Bill event can arrive
+# more than once. Keys are (realm, bill, operation); entries expire after
+# WEBHOOK_DEDUP_TTL_SECONDS. In-memory on purpose for a single process:
+# run more than one instance behind a load balancer and this must move to
+# a shared store (e.g. Redis) with the same TTL.
+WEBHOOK_DEDUP_TTL_SECONDS = 600
+_recent_webhook_events: dict[str, float] = {}
 
 app = FastAPI(title="B2B Fraud Detection API", version="1.1")
 
@@ -74,6 +91,34 @@ def verify_intuit_signature(payload_bytes: bytes, signature_header: str) -> bool
     ).digest()
     expected_signature = base64.b64encode(digest).decode("utf-8")
     return hmac.compare_digest(expected_signature, signature_header)
+
+
+async def require_alerts_key(x_api_key: str | None = Header(None, alias="X-API-Key")) -> None:
+    """Guards GET /alerts: it returns every connected company's fraud
+    history (vendors, amounts, recipient emails), so it must never be
+    reachable without a key."""
+    if not ALERTS_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="/alerts is disabled: set ALERTS_API_KEY to enable it.",
+        )
+    if not x_api_key or not hmac.compare_digest(x_api_key, ALERTS_API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key header.")
+
+
+def _is_duplicate_webhook_event(event_key: str) -> bool:
+    """True if this (realm, bill, operation) was already accepted recently,
+    so Intuit's at-least-once retries don't re-score and re-email a bill."""
+    now = time.monotonic()
+    for key in [
+        k for k, seen_at in _recent_webhook_events.items()
+        if now - seen_at > WEBHOOK_DEDUP_TTL_SECONDS
+    ]:
+        _recent_webhook_events.pop(key, None)
+    if event_key in _recent_webhook_events:
+        return True
+    _recent_webhook_events[event_key] = now
+    return False
 
 
 @app.get("/")
@@ -167,11 +212,13 @@ async def quickbooks_callback(code: str, realmId: str, state: str):
     return _connected_page(realm_id=realmId, alert_email=alert_email_display)
 
 
-@app.get("/alerts")
+@app.get("/alerts", dependencies=[Depends(require_alerts_key)])
 async def list_fraud_alerts(realm_id: str | None = None, limit: int = 50):
     """Returns the most recent high-risk bills that were scored, newest
     first — including whether the alert email actually sent. Pass
-    ?realm_id=... to filter to one connected company."""
+    ?realm_id=... to filter to one connected company.
+
+    Authenticated: send header `X-API-Key: <ALERTS_API_KEY>`."""
     alerts = await token_store.get_fraud_alerts(realm_id=realm_id, limit=limit)
     return {"count": len(alerts), "alerts": alerts}
 
@@ -185,9 +232,88 @@ def score_invoice(invoice: Invoice):
     }
 
 
+async def process_bill_event(realm_id: str, bill_id: str) -> None:
+    """Scores one Bill and emails/logs an alert if it's risky.
+
+    Runs as a background task AFTER the 200 OK has been returned to
+    QuickBooks (which enforces a 3-second deadline), so the QuickBooks API
+    round-trips and the SMTP conversation here never count against it.
+    """
+    try:
+        token_record = await token_store.get_tokens(realm_id)
+        customer_qbo_token = await oauth_qbo.get_valid_access_token(realm_id)
+    except RuntimeError:
+        logger.error(
+            "No QuickBooks tokens for realm %s; visit /connect to authorize "
+            "this company first. Skipping Bill %s.", realm_id, bill_id,
+        )
+        return
+
+    # Each connected company has its own alert_email, saved when they
+    # connected via /connect?alert_email=.... Fall back to
+    # ALERT_RECIPIENT_EMAIL only as an admin safety net for a company that
+    # connected before that was collected.
+    owner_email = (token_record or {}).get("alert_email") or os.getenv("ALERT_RECIPIENT_EMAIL")
+    if not owner_email:
+        logger.error(
+            "No alert email for realm %s (none saved for this company, and "
+            "ALERT_RECIPIENT_EMAIL not set); skipping Bill %s.",
+            realm_id, bill_id,
+        )
+        return
+
+    try:
+        bill_data = await fetch_and_extract_features(realm_id, bill_id, customer_qbo_token)
+        risk_prob = _score(bill_data["features"])
+        risk_percent = round(risk_prob * 100, 1)
+        identity_flags = bill_data.get("identity_flags", [])
+
+        logger.info(
+            "Scored Bill %s for realm %s: %.1f%% fraud risk (%d identity flag(s))",
+            bill_id, realm_id, risk_percent, len(identity_flags),
+        )
+
+        # Alert when the AI score is high OR a vendor-identity rule flag
+        # fired (missing/malformed contact info, or a look-alike vendor
+        # name) — these catch patterns the model itself isn't trained to see.
+        if risk_percent > HIGH_RISK_THRESHOLD * 100 or identity_flags:
+            email_sent, email_error = False, None
+            try:
+                # smtplib is blocking — keep it off the event loop so one
+                # slow SMTP server can't stall every other request.
+                await run_in_threadpool(
+                    send_fraud_alert,
+                    owner_email=owner_email,
+                    vendor_name=bill_data["vendor_name"],
+                    amount=bill_data["total_amt"],
+                    risk_percent=risk_percent,
+                    identity_flags=identity_flags,
+                )
+                email_sent = True
+            except Exception as exc:
+                # Don't let a mail failure skip the database record — that
+                # record is how you'd notice the email never went out.
+                email_error = str(exc)
+                logger.exception("Failed to send fraud alert email for Bill %s", bill_id)
+
+            await token_store.log_fraud_alert(
+                realm_id=realm_id,
+                bill_id=bill_id,
+                vendor_name=bill_data["vendor_name"],
+                amount=bill_data["total_amt"],
+                risk_percent=risk_percent,
+                alert_email=owner_email,
+                email_sent=email_sent,
+                email_error=email_error,
+            )
+    except Exception:
+        logger.exception("Failed to score/alert on Bill %s", bill_id)
+
+
 @app.post("/webhooks/quickbooks")
 async def quickbooks_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     intuit_signature: str = Header(None, alias="intuit-signature"),
 ):
     raw_body = await request.body()
@@ -209,77 +335,19 @@ async def quickbooks_webhook(
             operation = entity.get("operation")    # "Create", "Update", or "Delete"
 
             if entity_name == "Bill" and operation in ("Create", "Update"):
-                try:
-                    token_record = await token_store.get_tokens(realm_id)
-                    customer_qbo_token = await oauth_qbo.get_valid_access_token(realm_id)
-                except RuntimeError:
-                    logger.error(
-                        "No QuickBooks tokens for realm %s; visit /connect to authorize "
-                        "this company first. Skipping Bill %s.", realm_id, entity_id,
-                    )
-                    continue
-
-                # Each connected company has its own alert_email, saved when
-                # they connected via /connect?alert_email=.... Fall back to
-                # ALERT_RECIPIENT_EMAIL only as an admin safety net for a
-                # company that connected before that was collected.
-                owner_email = (token_record or {}).get("alert_email") or os.getenv("ALERT_RECIPIENT_EMAIL")
-
-                if not owner_email:
-                    logger.error(
-                        "No alert email for realm %s (none saved for this company, and "
-                        "ALERT_RECIPIENT_EMAIL not set); skipping Bill %s.",
-                        realm_id, entity_id,
-                    )
-                    continue
-
-                try:
-                    bill_data = await fetch_and_extract_features(realm_id, entity_id, customer_qbo_token)
-                    risk_prob = _score(bill_data["features"])
-                    risk_percent = round(risk_prob * 100, 1)
-                    identity_flags = bill_data.get("identity_flags", [])
-
+                event_key = f"{realm_id}:{operation}:{entity_id}"
+                if _is_duplicate_webhook_event(event_key):
                     logger.info(
-                        "Scored Bill %s for realm %s: %.1f%% fraud risk (%d identity flag(s))",
-                        entity_id, realm_id, risk_percent, len(identity_flags),
+                        "Duplicate webhook event for Bill %s (realm %s); skipping.",
+                        entity_id, realm_id,
                     )
-
-                    # Alert when the AI score is high OR a vendor-identity
-                    # rule flag fired (missing/malformed contact info, or a
-                    # look-alike vendor name) — these catch patterns the
-                    # model itself isn't trained to see.
-                    if risk_percent > HIGH_RISK_THRESHOLD * 100 or identity_flags:
-                        email_sent, email_error = False, None
-                        try:
-                            send_fraud_alert(
-                                owner_email=owner_email,
-                                vendor_name=bill_data["vendor_name"],
-                                amount=bill_data["total_amt"],
-                                risk_percent=risk_percent,
-                                identity_flags=identity_flags,
-                            )
-                            email_sent = True
-                        except Exception as exc:
-                            # Don't let a mail failure skip the database
-                            # record — that record is how you'd notice the
-                            # email never went out in the first place.
-                            email_error = str(exc)
-                            logger.exception("Failed to send fraud alert email for Bill %s", entity_id)
-
-                        await token_store.log_fraud_alert(
-                            realm_id=realm_id,
-                            bill_id=entity_id,
-                            vendor_name=bill_data["vendor_name"],
-                            amount=bill_data["total_amt"],
-                            risk_percent=risk_percent,
-                            alert_email=owner_email,
-                            email_sent=email_sent,
-                            email_error=email_error,
-                        )
-                except Exception:
-                    # Never let one bad bill crash the webhook handler —
-                    # QuickBooks needs a 200 OK within 3 seconds regardless.
-                    logger.exception("Failed to score/alert on Bill %s", entity_id)
+                    continue
+                # Token lookups, QuickBooks API calls, scoring and the alert
+                # email all happen in the background: QuickBooks needs a 200
+                # OK within 3 seconds, and its delivery is at-least-once, so
+                # this handler only verifies the signature, dedups, and
+                # enqueues.
+                background_tasks.add_task(process_bill_event, realm_id, entity_id)
 
             elif entity_name == "Vendor" and operation == "Update":
                 logger.info("Vendor %s updated for realm %s (possible BEC takeover check)", entity_id, realm_id)
